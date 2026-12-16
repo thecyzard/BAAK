@@ -1028,9 +1028,38 @@ async function baakSyncLiveContent(){
   finally{baakLiveSyncPromise=null;}
 }
 
+let baakSupabaseSdkPromise=null;
+async function baakEnsureSupabaseSdk(){
+  if(window.supabase&&typeof window.supabase.createClient==='function')return true;
+  if(baakSupabaseSdkPromise)return baakSupabaseSdkPromise;
+  baakSupabaseSdkPromise=(async()=>{
+    const sources=[
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2'
+    ];
+    for(const src of sources){
+      if(window.supabase&&typeof window.supabase.createClient==='function')return true;
+      const loaded=await new Promise(resolve=>{
+        const script=document.createElement('script');
+        let settled=false;
+        const finish=ok=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=null;script.onerror=null;resolve(ok);};
+        const timer=setTimeout(()=>finish(false),10000);
+        script.src=src;script.async=true;script.crossOrigin='anonymous';
+        script.onload=()=>finish(!!(window.supabase&&typeof window.supabase.createClient==='function'));
+        script.onerror=()=>finish(false);
+        document.head.appendChild(script);
+      });
+      if(loaded)return true;
+    }
+    return !!(window.supabase&&typeof window.supabase.createClient==='function');
+  })().finally(()=>{if(!(window.supabase&&typeof window.supabase.createClient==='function'))baakSupabaseSdkPromise=null;});
+  return baakSupabaseSdkPromise;
+}
+
 async function baakInitSupabase(){
   if(!baakConfigured()){console.warn('[BAAK] Supabase credentials are not configured. Running in preview mode; cloud writes and admin access are disabled.');return;}
-  if(!window.supabase || !window.supabase.createClient){console.error('[BAAK] Supabase client library failed to load. Check the network/CDN connection; cloud mode is unavailable.');showToast('Supabase client failed to load. Check your internet connection.');return;}
+  const sdkReady=await baakEnsureSupabaseSdk();
+  if(!sdkReady){console.error('[BAAK] Supabase SDK could not load from the primary or fallback CDN. Cloud mode is unavailable.');showToast('Supabase is temporarily unavailable. Please refresh or check your connection.');return;}
   baakSupabase=window.supabase.createClient(window.BAAK_SUPABASE_URL,window.BAAK_SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},realtime:{params:{eventsPerSecond:10}}});
   const {data:{session}}=await baakSupabase.auth.getSession();baakSession=session;
   baakSupabase.auth.onAuthStateChange((_event,session)=>{
@@ -3670,6 +3699,12 @@ window.addEventListener('DOMContentLoaded',()=>{
   };
   window.addEventListener('baak:app-ready',()=>{appReady=true;dismiss();},{once:true});
   window.setTimeout(()=>{minimumTimeElapsed=true;dismiss();},1800);
+  /* Safety release: a failed render/event must never leave the page scroll-locked. */
+  window.setTimeout(()=>{
+    if(dismissed)return;
+    console.warn('[BAAK] Intro safety release: restoring page scrolling.');
+    minimumTimeElapsed=true;appReady=true;dismiss();
+  },6000);
   if(appReady)dismiss();
 })();
 </script>
