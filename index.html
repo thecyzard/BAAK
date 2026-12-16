@@ -1028,72 +1028,95 @@ async function baakSyncLiveContent(){
   finally{baakLiveSyncPromise=null;}
 }
 
-let baakSupabaseSdkPromise=null;
-async function baakEnsureSupabaseSdk(){
-  if(window.supabase&&typeof window.supabase.createClient==='function')return true;
-  if(baakSupabaseSdkPromise)return baakSupabaseSdkPromise;
-  baakSupabaseSdkPromise=(async()=>{
-    // First try the official UMD build from two independent CDN providers.
-    // Use the official CDN entry points documented by Supabase. The package
-    // metadata resolves these URLs to its current UMD build automatically.
-    const sources=[
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-      'https://unpkg.com/@supabase/supabase-js@2'
-    ];
-    for(const src of sources){
-      if(window.supabase&&typeof window.supabase.createClient==='function')return true;
-      const loaded=await new Promise(resolve=>{
-        const script=document.createElement('script');
-        let settled=false;
-        const finish=ok=>{
-          if(settled)return;
-          settled=true;
-          clearTimeout(timer);
-          script.onload=null;
-          script.onerror=null;
-          if(!ok&&script.parentNode)script.parentNode.removeChild(script);
-          resolve(ok);
-        };
-        // Allow slower mobile connections enough time to finish the SDK download.
-        const timer=setTimeout(()=>{
-          console.warn('[BAAK] Supabase CDN timed out:',src);
-          finish(false);
-        },30000);
-        script.src=src;
-        script.async=true;
-        script.crossOrigin='anonymous';
-        script.onload=()=>{
-          const ok=!!(window.supabase&&typeof window.supabase.createClient==='function');
-          if(!ok)console.warn('[BAAK] Supabase CDN loaded without exposing createClient:',src);
-          finish(ok);
-        };
-        script.onerror=()=>{
-          console.warn('[BAAK] Supabase CDN request failed:',src);
-          finish(false);
-        };
-        document.head.appendChild(script);
-      });
-      if(loaded)return true;
-    }
 
-    // Last resort: use Supabase's documented jsDelivr ESM endpoint. Await the
-    // import itself so a slow connection is not reported as a false failure.
-    try{
-      const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      if(mod&&typeof mod.createClient==='function'){
-        window.supabase=mod;
+let baakSupabaseSdkPromise = null;
+
+async function baakEnsureSupabaseSdk() {
+  if (window.supabase && typeof window.supabase.createClient === 'function') {
+    return true;
+  }
+
+  if (baakSupabaseSdkPromise) return baakSupabaseSdkPromise;
+
+  baakSupabaseSdkPromise = (async () => {
+    const sources = [
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
+    ];
+
+    for (const src of sources) {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
         return true;
       }
-      console.warn('[BAAK] Supabase ESM module loaded without exposing createClient.');
-    }catch(error){
-      console.warn('[BAAK] Supabase ESM fallback could not load:',error);
+
+      const loaded = await new Promise(resolve => {
+        const script = document.createElement('script');
+        let settled = false;
+
+        const finish = ok => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          script.onload = null;
+          script.onerror = null;
+          if (!ok && script.parentNode) script.remove();
+          resolve(ok);
+        };
+
+        const timer = setTimeout(() => {
+          console.error('[BAAK] Supabase SDK timeout:', src);
+          finish(false);
+        }, 20000);
+
+        script.src = src;
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+
+        script.onload = () => {
+          finish(
+            !!(window.supabase &&
+            typeof window.supabase.createClient === 'function')
+          );
+        };
+
+        script.onerror = () => {
+          console.error('[BAAK] Supabase SDK failed:', src);
+          finish(false);
+        };
+
+        document.head.appendChild(script);
+      });
+
+      if (loaded) return true;
     }
-    return !!(window.supabase&&typeof window.supabase.createClient==='function');
-  })().finally(()=>{
-    if(!(window.supabase&&typeof window.supabase.createClient==='function'))baakSupabaseSdkPromise=null;
+
+    try {
+      const mod = await import(
+        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+      );
+
+      if (mod && typeof mod.createClient === 'function') {
+        window.supabase = mod;
+        return true;
+      }
+    } catch (error) {
+      console.error('[BAAK] Supabase ESM fallback failed:', error);
+    }
+
+    return !!(
+      window.supabase &&
+      typeof window.supabase.createClient === 'function'
+    );
+  })().finally(() => {
+    if (!(window.supabase &&
+          typeof window.supabase.createClient === 'function')) {
+      baakSupabaseSdkPromise = null;
+    }
   });
+
   return baakSupabaseSdkPromise;
 }
+
 async function baakInitSupabase(){
   if(!baakConfigured()){
     console.warn('[BAAK] Supabase credentials are not configured. Running in preview mode; cloud writes and admin access are disabled.');
