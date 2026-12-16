@@ -347,7 +347,7 @@ input,textarea,select{max-width:100%;min-width:0}
 #app img.baak-image-ready{opacity:1;}
 @media(prefers-reduced-motion:reduce){#app img:not(.splash-logo){transition:none!important}}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+<!-- Supabase SDK is loaded by baakEnsureSupabaseSdk() with UMD and ESM fallbacks. -->
 
 <style id="baak-splash-styles">
 html.baak-skip-intro #baak-intro-splash{display:none!important}
@@ -1033,33 +1033,62 @@ async function baakEnsureSupabaseSdk(){
   if(window.supabase&&typeof window.supabase.createClient==='function')return true;
   if(baakSupabaseSdkPromise)return baakSupabaseSdkPromise;
   baakSupabaseSdkPromise=(async()=>{
+    // First try the official UMD build from two independent CDN providers.
     const sources=[
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-      'https://unpkg.com/@supabase/supabase-js@2'
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
     ];
     for(const src of sources){
       if(window.supabase&&typeof window.supabase.createClient==='function')return true;
       const loaded=await new Promise(resolve=>{
         const script=document.createElement('script');
         let settled=false;
-        const finish=ok=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=null;script.onerror=null;resolve(ok);};
-        const timer=setTimeout(()=>finish(false),10000);
-        script.src=src;script.async=true;script.crossOrigin='anonymous';
+        const finish=ok=>{
+          if(settled)return;
+          settled=true;
+          clearTimeout(timer);
+          script.onload=null;
+          script.onerror=null;
+          if(!ok&&script.parentNode)script.parentNode.removeChild(script);
+          resolve(ok);
+        };
+        const timer=setTimeout(()=>finish(false),7000);
+        script.src=src;
+        script.async=true;
+        script.crossOrigin='anonymous';
         script.onload=()=>finish(!!(window.supabase&&typeof window.supabase.createClient==='function'));
         script.onerror=()=>finish(false);
         document.head.appendChild(script);
       });
       if(loaded)return true;
     }
+
+    // Last resort: use Supabase's ESM build from esm.sh, then expose the same
+    // createClient interface expected by the rest of this existing site code.
+    try{
+      const modulePromise=import('https://esm.sh/@supabase/supabase-js@2.120.1')
+        .then(mod=>{
+          if(mod&&typeof mod.createClient==='function'){
+            window.supabase=mod;
+            return true;
+          }
+          return false;
+        });
+      const timedOut=new Promise(resolve=>setTimeout(()=>resolve(false),9000));
+      if(await Promise.race([modulePromise,timedOut]))return true;
+    }catch(error){
+      console.warn('[BAAK] Supabase ESM fallback could not load:',error);
+    }
     return !!(window.supabase&&typeof window.supabase.createClient==='function');
-  })().finally(()=>{if(!(window.supabase&&typeof window.supabase.createClient==='function'))baakSupabaseSdkPromise=null;});
+  })().finally(()=>{
+    if(!(window.supabase&&typeof window.supabase.createClient==='function'))baakSupabaseSdkPromise=null;
+  });
   return baakSupabaseSdkPromise;
 }
-
 async function baakInitSupabase(){
   if(!baakConfigured()){console.warn('[BAAK] Supabase credentials are not configured. Running in preview mode; cloud writes and admin access are disabled.');return;}
   const sdkReady=await baakEnsureSupabaseSdk();
-  if(!sdkReady){console.error('[BAAK] Supabase SDK could not load from the primary or fallback CDN. Cloud mode is unavailable.');showToast('Supabase is temporarily unavailable. Please refresh or check your connection.');return;}
+  if(!sdkReady){console.error('[BAAK] Supabase SDK load failed: jsDelivr UMD, unpkg UMD and esm.sh ESM were unavailable or blocked. Check browser Network/Console for the exact blocked request.');showToast('Cloud connection could not load. Check your connection or browser content blocker, then refresh.');return;}
   baakSupabase=window.supabase.createClient(window.BAAK_SUPABASE_URL,window.BAAK_SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},realtime:{params:{eventsPerSecond:10}}});
   const {data:{session}}=await baakSupabase.auth.getSession();baakSession=session;
   baakSupabase.auth.onAuthStateChange((_event,session)=>{
