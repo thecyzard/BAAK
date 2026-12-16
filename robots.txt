@@ -1,0 +1,14 @@
+# BAAK Group crawler access
+User-agent: Googlebot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: *
+Allow: /
+
+Sitemap: https://baakgroup.vercel.app/sitemap.xml
