@@ -422,6 +422,7 @@ html.baak-intro-active #app .stats .stat span{opacity:0!important;transform:tran
 </div>
 
 
+<template id="baak-admin-ui-template">
 <!-- Supabase Admin Authentication -->
 <div class="admin-modal" id="supabaseLoginModal" style="z-index:1200">
   <div class="admin-box" style="max-width:440px;padding:28px">
@@ -862,14 +863,37 @@ html.baak-intro-active #app .stats .stat span{opacity:0!important;transform:tran
   </div>
 </div>
 
+</template>
+
 <script>
-/* BAAK PRIVATE ADMIN ROUTE — public launcher removed. */
+/* BAAK PRIVATE ADMIN ROUTE — admin UI is mounted only on the authenticated private route. */
 const BAAK_SECRET_ADMIN_PATH = '/baak-control-8511';
 function baakIsSecretAdminRoute(){return location.hash.replace(/^#/, '').replace(/\/+$/, '')===BAAK_SECRET_ADMIN_PATH;}
+function baakMountAdminUi(){
+  if(document.getElementById('baak-admin-ui-mount'))return;
+  const template=document.getElementById('baak-admin-ui-template');
+  if(!template)return;
+  const mount=document.createElement('div');
+  mount.id='baak-admin-ui-mount';
+  mount.appendChild(template.content.cloneNode(true));
+  document.body.appendChild(mount);
+}
+function baakUnmountAdminUi(){
+  const mount=document.getElementById('baak-admin-ui-mount');
+  if(mount)mount.remove();
+}
 function baakEnterSecretAdminRoute(){
   const secretRoute=baakIsSecretAdminRoute();
   document.body.classList.toggle('baak-secret-admin-route',secretRoute);
-  if(!secretRoute)return;
+  let robots=document.head.querySelector('meta[name=\"robots\"]');
+  if(secretRoute){
+    baakSetMeta('meta[name=\"robots\"]','content','noindex, nofollow, noarchive');
+    baakMountAdminUi();
+  }else{
+    if(robots)robots.setAttribute('content','index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+    baakUnmountAdminUi();
+    return;
+  }
   if(baakIsAdmin()){
     document.getElementById('supabaseLoginModal').classList.remove('open');
     document.getElementById('adminModal').classList.add('open');
@@ -1769,6 +1793,12 @@ function baakSetMeta(selector, attribute, value) {
   node.setAttribute(attribute,value);
 }
 function baakUpdateSeo(path,db) {
+  if(baakIsSecretAdminRoute()){
+    document.title='Private Administration | BAAK Group';
+    baakSetMeta('meta[name=\"description\"]','content','Private BAAK Group administration area.');
+    baakSetMeta('meta[name=\"robots\"]','content','noindex, nofollow, noarchive');
+    return;
+  }
   const page=path[0]||'home';
   const company=page==='company'&&path[1]?((path[1]==='construction-materials'&&path[2]==='builders')?(db.companies.builders):(path[1]==='construction-materials'&&path[2]==='building-materials')?(db.companies['building-materials']):db.companies[path[1]]):null;
   const pageInfo={
