@@ -1,0 +1,13 @@
+{
+  "name": "baak-group-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/prerender.mjs"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "^141.0.0",
+    "playwright-core": "^1.56.0"
+  }
+}
