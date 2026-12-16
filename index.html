@@ -932,7 +932,7 @@ let baakLiveSyncPromise = null;
 let baakPendingRemoteRender = false;
 function baakConfigured(){return !!(window.BAAK_SUPABASE_URL && window.BAAK_SUPABASE_ANON_KEY && /^https:\/\//.test(window.BAAK_SUPABASE_URL) && !window.BAAK_SUPABASE_URL.includes('PASTE_') && !window.BAAK_SUPABASE_ANON_KEY.includes('PASTE_'));}
 function baakIsAdmin(){return !!(baakSession && baakSession.user && baakSession.user.app_metadata && baakSession.user.app_metadata.role==='admin');}
-function baakRequireConfig(){if(!baakConfigured()||!baakSupabase){showToast('Supabase credentials are not configured yet.');return false;}return true;}
+function baakRequireConfig(){if(!baakConfigured()){showToast('Supabase settings are missing or invalid.');return false;}if(!baakSupabase){showToast('Cloud service is still initializing. Please wait a moment and try again.');return false;}return true;}
 async function baakRefreshSubscriberCount(){
   const node=document.getElementById('adminSubscriberCount');
   if(!node||!baakIsAdmin()||!baakSupabase)return;
@@ -1052,7 +1052,7 @@ async function baakEnsureSupabaseSdk(){
           if(!ok&&script.parentNode)script.parentNode.removeChild(script);
           resolve(ok);
         };
-        const timer=setTimeout(()=>finish(false),7000);
+        const timer=setTimeout(()=>finish(false),5000);
         script.src=src;
         script.async=true;
         script.crossOrigin='anonymous';
@@ -1074,7 +1074,7 @@ async function baakEnsureSupabaseSdk(){
           }
           return false;
         });
-      const timedOut=new Promise(resolve=>setTimeout(()=>resolve(false),9000));
+      const timedOut=new Promise(resolve=>setTimeout(()=>resolve(false),6000));
       if(await Promise.race([modulePromise,timedOut]))return true;
     }catch(error){
       console.warn('[BAAK] Supabase ESM fallback could not load:',error);
@@ -1086,45 +1086,79 @@ async function baakEnsureSupabaseSdk(){
   return baakSupabaseSdkPromise;
 }
 async function baakInitSupabase(){
-  if(!baakConfigured()){console.warn('[BAAK] Supabase credentials are not configured. Running in preview mode; cloud writes and admin access are disabled.');return;}
-  const sdkReady=await baakEnsureSupabaseSdk();
-  if(!sdkReady){console.error('[BAAK] Supabase SDK load failed: jsDelivr UMD, unpkg UMD and esm.sh ESM were unavailable or blocked. Check browser Network/Console for the exact blocked request.');showToast('Cloud connection could not load. Check your connection or browser content blocker, then refresh.');return;}
-  baakSupabase=window.supabase.createClient(window.BAAK_SUPABASE_URL,window.BAAK_SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},realtime:{params:{eventsPerSecond:10}}});
-  const {data:{session}}=await baakSupabase.auth.getSession();baakSession=session;
-  baakSupabase.auth.onAuthStateChange((_event,session)=>{
-    baakSession=session;
-    document.body.classList.toggle('baak-admin-authenticated',baakIsAdmin());
-    if(baakIsAdmin()){baakStartAdminRealtime();baakRefreshSubscriberCount();}
-    else baakStopAdminRealtime();
-    if(baakIsSecretAdminRoute())baakEnterSecretAdminRoute();
-  });
-  await baakLoadCloudData();
-  baakCloudReady=true;
-  baakRealtimeChannel=baakSupabase.channel('baak-site-data-live')
-    .on('postgres_changes',{event:'*',schema:'public',table:'baak_site_data',filter:'id=eq.primary'},payload=>{
-      if(!payload.new||!payload.new.payload)return;
-      const incomingStamp=payload.new.updated_at||null;
-      if(incomingStamp&&baakLastRemoteUpdatedAt&&Date.parse(incomingStamp)<Date.parse(baakLastRemoteUpdatedAt))return;
-      const changed=(incomingStamp!==baakLastRemoteUpdatedAt)||
-        (JSON.stringify(payload.new.payload)!==JSON.stringify(window.BAAK_REMOTE_DATA));
-      if(!changed)return;
-      if(baakSaveQueuePending)return;
-      window.BAAK_REMOTE_DATA=payload.new.payload;
-      baakLastRemoteUpdatedAt=incomingStamp;
-      const normalized=baakCacheDB(payload.new.payload);
-      baakCommittedSnapshot=JSON.parse(JSON.stringify(normalized));
-      baakRenderRemoteUpdate();
-    }).subscribe(status=>{
-      if(status==='SUBSCRIBED'){
-        console.info('[BAAK] Live content sync connected.');
-        // Reconcile immediately after the initial join and every automatic reconnect,
-        // so updates made while this browser was offline cannot be missed.
-        baakSyncLiveContent();
-      }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){
-        console.error('[BAAK] Realtime content status:',status);
-      }
+  if(!baakConfigured()){
+    console.warn('[BAAK] Supabase credentials are not configured. Running in preview mode; cloud writes and admin access are disabled.');
+    return false;
+  }
+  try{
+    const sdkReady=await baakEnsureSupabaseSdk();
+    if(!sdkReady){
+      const reason=navigator.onLine===false?'The browser reports that it is offline.':'All configured Supabase JavaScript CDN sources failed to load.';
+      const error=new Error(reason);
+      error.code='BAAK_SUPABASE_SDK_LOAD_FAILED';
+      throw error;
+    }
+    baakSupabase=window.supabase.createClient(window.BAAK_SUPABASE_URL,window.BAAK_SUPABASE_ANON_KEY,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
+      realtime:{params:{eventsPerSecond:10}}
     });
-  if(baakIsAdmin()){baakStartAdminRealtime();baakRefreshSubscriberCount();}
+    const sessionResult=await baakSupabase.auth.getSession();
+    if(sessionResult.error)throw sessionResult.error;
+    baakSession=sessionResult.data?.session||null;
+    baakSupabase.auth.onAuthStateChange((_event,session)=>{
+      baakSession=session;
+      document.body.classList.toggle('baak-admin-authenticated',baakIsAdmin());
+      if(baakIsAdmin()){baakStartAdminRealtime();baakRefreshSubscriberCount();}
+      else baakStopAdminRealtime();
+      if(baakIsSecretAdminRoute())baakEnterSecretAdminRoute();
+    });
+    const cloudDataLoaded=await baakLoadCloudData({force:true});
+    if(cloudDataLoaded!==true){
+      const error=new Error('Supabase client loaded, but the website content record could not be read.');
+      error.code='BAAK_SUPABASE_DATA_LOAD_FAILED';
+      throw error;
+    }
+    baakCloudReady=true;
+    baakRealtimeChannel=baakSupabase.channel('baak-site-data-live')
+      .on('postgres_changes',{event:'*',schema:'public',table:'baak_site_data',filter:'id=eq.primary'},payload=>{
+        if(!payload.new||!payload.new.payload)return;
+        const incomingStamp=payload.new.updated_at||null;
+        if(incomingStamp&&baakLastRemoteUpdatedAt&&Date.parse(incomingStamp)<Date.parse(baakLastRemoteUpdatedAt))return;
+        const changed=(incomingStamp!==baakLastRemoteUpdatedAt)||
+          (JSON.stringify(payload.new.payload)!==JSON.stringify(window.BAAK_REMOTE_DATA));
+        if(!changed)return;
+        if(baakSaveQueuePending)return;
+        window.BAAK_REMOTE_DATA=payload.new.payload;
+        baakLastRemoteUpdatedAt=incomingStamp;
+        const normalized=baakCacheDB(payload.new.payload);
+        baakCommittedSnapshot=JSON.parse(JSON.stringify(normalized));
+        baakRenderRemoteUpdate();
+      }).subscribe(status=>{
+        if(status==='SUBSCRIBED'){
+          console.info('[BAAK] Live content sync connected.');
+          // Reconcile immediately after the initial join and every automatic reconnect,
+          // so updates made while this browser was offline cannot be missed.
+          baakSyncLiveContent();
+        }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){
+          console.error('[BAAK] Realtime content status:',status);
+        }
+      });
+    if(baakIsAdmin()){baakStartAdminRealtime();baakRefreshSubscriberCount();}
+    console.info('[BAAK] Supabase client and website data initialized successfully.');
+    return true;
+  }catch(error){
+    baakCloudReady=false;
+    console.error('[BAAK] Supabase initialization failed:',error);
+    const code=error?.code||'';
+    if(code==='BAAK_SUPABASE_SDK_LOAD_FAILED'){
+      showToast(navigator.onLine===false?'You are offline. The website is showing its saved content.':'Supabase client library could not load. Check CDN access or browser content blockers.');
+    }else if(code==='BAAK_SUPABASE_DATA_LOAD_FAILED'){
+      showToast('Supabase is reachable, but website data could not be loaded. Check database access and permissions.');
+    }else{
+      showToast('Supabase initialization failed. Check the browser console for the exact error.');
+    }
+    return false;
+  }
 }
 async function baakLoadCloudData(options={}){
   if(!baakSupabase)return;
@@ -1146,9 +1180,17 @@ async function baakLoadCloudData(options={}){
       baakCommittedSnapshot=JSON.parse(JSON.stringify(normalized));
     }else if(baakIsAdmin()){
       const seed=getDB();
+      if(!baakSession?.user?.id){
+        console.error('[BAAK] Initial data seed skipped: an authenticated administrator session is required.');
+        return false;
+      }
       const {error:seedError}=await baakSupabase.from('baak_site_data').upsert({id:BAAK_DB_ROW_ID,payload:seed,updated_at:new Date().toISOString(),updated_by:baakSession.user.id});
-      if(seedError)console.error('[BAAK] Initial data seed failed:',seedError.message);
-      else {window.BAAK_REMOTE_DATA=seed;baakCommittedSnapshot=JSON.parse(JSON.stringify(baakNormalizeDB(seed)));}
+      if(seedError){
+        console.error('[BAAK] Initial data seed failed:',seedError.message);
+        return false;
+      }
+      window.BAAK_REMOTE_DATA=seed;
+      baakCommittedSnapshot=JSON.parse(JSON.stringify(baakNormalizeDB(seed)));
     }else{
       console.warn('[BAAK] No published cloud content row exists yet; the site is using its built-in initial content. An administrator must publish the first version.');
     }
@@ -3567,11 +3609,17 @@ async function loadAdminSubmissions(){
   }catch(error){console.error('[BAAK] Inbox load failed:',error);host.innerHTML=`<p style="color:#b42318;font-size:12px">Unable to load inbox: ${baakEscapeHtml(error.message||error)}</p>`;}
 }
 
+let baakToastTimer=null;
 function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
+  const t=document.getElementById('toast');
+  if(!t)return;
+  t.textContent=String(msg??'');
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3500);
+  if(baakToastTimer)clearTimeout(baakToastTimer);
+  baakToastTimer=setTimeout(()=>{
+    t.classList.remove('show');
+    baakToastTimer=null;
+  },3500);
 }
 
 async function handleFormSubmit(e,target){
@@ -3650,12 +3698,14 @@ window.addEventListener('DOMContentLoaded',()=>{
 
   // Start cloud initialization after first paint. When the latest shared record
   // arrives, reconcile it without resetting the user's scroll or active controls.
-  Promise.resolve().then(()=>baakInitSupabase()).then(()=>{
-    if(baakCloudReady&&window.BAAK_REMOTE_DATA)baakRenderRemoteUpdate();
+  Promise.resolve().then(()=>baakInitSupabase()).then(initialized=>{
+    if(initialized===true&&baakCloudReady&&window.BAAK_REMOTE_DATA)baakRenderRemoteUpdate();
     baakEnterSecretAdminRoute();
   }).catch(error=>{
-    console.error('[BAAK] Supabase initialization failed:',error);
-    // Cached/public content remains available while the network recovers.
+    // Defensive catch for unexpected errors outside the initializer's guarded path.
+    console.error('[BAAK] Unexpected Supabase startup error:',error);
+    baakCloudReady=false;
+    showToast('Cloud startup encountered an unexpected error. Saved website content remains available.');
   });
 });
 
