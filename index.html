@@ -1034,9 +1034,11 @@ async function baakEnsureSupabaseSdk(){
   if(baakSupabaseSdkPromise)return baakSupabaseSdkPromise;
   baakSupabaseSdkPromise=(async()=>{
     // First try the official UMD build from two independent CDN providers.
+    // Use the official CDN entry points documented by Supabase. The package
+    // metadata resolves these URLs to its current UMD build automatically.
     const sources=[
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
-      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2'
     ];
     for(const src of sources){
       if(window.supabase&&typeof window.supabase.createClient==='function')return true;
@@ -1056,7 +1058,7 @@ async function baakEnsureSupabaseSdk(){
         const timer=setTimeout(()=>{
           console.warn('[BAAK] Supabase CDN timed out:',src);
           finish(false);
-        },15000);
+        },30000);
         script.src=src;
         script.async=true;
         script.crossOrigin='anonymous';
@@ -1074,10 +1076,10 @@ async function baakEnsureSupabaseSdk(){
       if(loaded)return true;
     }
 
-    // Last resort: await the ESM import itself. A short Promise.race timeout
-    // can report a false failure while the browser is still downloading it.
+    // Last resort: use Supabase's documented jsDelivr ESM endpoint. Await the
+    // import itself so a slow connection is not reported as a false failure.
     try{
-      const mod=await import('https://esm.sh/@supabase/supabase-js@2.120.1');
+      const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
       if(mod&&typeof mod.createClient==='function'){
         window.supabase=mod;
         return true;
