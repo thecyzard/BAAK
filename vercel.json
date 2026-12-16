@@ -1,36 +1,14 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "rewrites": [
-    {
-      "source": "/about",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/businesses",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/investors",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/careers",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/media",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/contact",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/company/:slug",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/company/:slug/:division",
-      "destination": "/index.html"
-    }
+    { "source": "/about", "destination": "/about/index.html" },
+    { "source": "/businesses", "destination": "/businesses/index.html" },
+    { "source": "/investors", "destination": "/investors/index.html" },
+    { "source": "/careers", "destination": "/careers/index.html" },
+    { "source": "/media", "destination": "/media/index.html" },
+    { "source": "/contact", "destination": "/contact/index.html" },
+    { "source": "/company/:slug", "destination": "/company/:slug/index.html" },
+    { "source": "/company/:slug/:division", "destination": "/company/:slug/:division/index.html" }
   ]
 }
