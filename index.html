@@ -17,6 +17,8 @@
 <link rel="canonical" href="https://baakgroup.vercel.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BAAK GROUP">
+<meta property="og:locale" content="en_TZ">
+<meta property="og:image:alt" content="BAAK GROUP — Beyond Boundaries">
 <meta property="og:title" content="BAAK GROUP | Tanzanian Group of Companies">
 <meta property="og:description" content="A Tanzanian group of companies operating across construction, property, energy, logistics, trade, automotive, media and services.">
 <meta property="og:url" content="https://baakgroup.vercel.app/">
@@ -25,7 +27,7 @@
 <meta name="twitter:title" content="BAAK GROUP | Tanzanian Group of Companies">
 <meta name="twitter:description" content="Connecting business capabilities across key sectors in Tanzania and regional markets.">
 <meta name="twitter:image" content="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85">
-<script type="application/ld+json" id="baak-structured-data">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://baakgroup.vercel.app/#organization","name":"BAAK GROUP","description":"A Tanzanian group of companies operating across construction, building materials, real estate, energy, logistics, trade, automotive, media and services.","address":{"@type":"PostalAddress","streetAddress":"BHM PLAZA, Goba Road","addressLocality":"Dar es Salaam","addressCountry":"TZ"},"telephone":"+255761484845"},{"@type":"WebSite","@id":"https://baakgroup.vercel.app/#website","name":"BAAK GROUP","url":"https://baakgroup.vercel.app/","publisher":{"@id":"https://baakgroup.vercel.app/#organization"},"inLanguage":"en-TZ"}]}</script>
+<script type="application/ld+json" id="baak-structured-data">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://baakgroup.vercel.app/#organization","name":"BAAK GROUP","description":"A Tanzanian group of companies operating across construction, building materials, real estate, energy, logistics, trade, automotive, media and services.","address":{"@type":"PostalAddress","streetAddress":"BHM PLAZA, Goba Road","addressLocality":"Dar es Salaam","addressCountry":"TZ"},"telephone":"+255761484845"},{"@type":"WebSite","@id":"https://baakgroup.vercel.app/#website","name":"BAAK GROUP","url":"https://baakgroup.vercel.app/","publisher":{"@id":"https://baakgroup.vercel.app/#organization"},"inLanguage":"en-TZ"},{"@type":"WebPage","@id":"https://baakgroup.vercel.app/#webpage","url":"https://baakgroup.vercel.app/","name":"BAAK GROUP | Tanzanian Group of Companies","description":"BAAK GROUP is a Tanzanian group of companies operating across construction, building materials, real estate, energy, logistics, trade, automotive, media and professional services.","isPartOf":{"@id":"https://baakgroup.vercel.app/#website"},"about":{"@id":"https://baakgroup.vercel.app/#organization"},"inLanguage":"en-TZ","breadcrumb":{"@id":"https://baakgroup.vercel.app/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://baakgroup.vercel.app/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://baakgroup.vercel.app/"}]}]}</script>
 <script id="baak-intro-session-guard">
 /* Show the branded intro once per five-minute window, including across reloads. */
 (()=>{const root=document.documentElement;try{const key='baak_intro_last_shown_v1',now=Date.now(),last=Number(localStorage.getItem(key)||0);if(last>0&&now-last<300000){root.classList.add('baak-skip-intro');}else{localStorage.setItem(key,String(now));root.classList.add('baak-intro-active');}}catch(e){/* If storage is unavailable, show the intro and keep page content staged safely. */root.classList.add('baak-intro-active');}})();
@@ -1836,14 +1838,24 @@ function baakUpdateSeo(path,db) {
 
   const title=info.title;
   const description=info.description;
+  const fallbackImage='https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85';
+  const imageCandidate=company?.image||db.group?.heroImg||fallbackImage;
+  const socialImage=/^https:\/\//i.test(String(imageCandidate||''))?String(imageCandidate):fallbackImage;
   document.title=title;
   baakSetMeta('meta[name="description"]','content',description);
   baakSetMeta('meta[name="robots"]','content','index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
   baakSetMeta('meta[name="googlebot"]','content','index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+  baakSetMeta('meta[property="og:type"]','content','website');
+  baakSetMeta('meta[property="og:site_name"]','content','BAAK GROUP');
+  baakSetMeta('meta[property="og:locale"]','content','en_TZ');
   baakSetMeta('meta[property="og:title"]','content',title);
   baakSetMeta('meta[property="og:description"]','content',description);
+  baakSetMeta('meta[property="og:image"]','content',socialImage);
+  baakSetMeta('meta[property="og:image:alt"]','content',company?`${company.name} | BAAK GROUP`:'BAAK GROUP — Beyond Boundaries');
+  baakSetMeta('meta[name="twitter:card"]','content','summary_large_image');
   baakSetMeta('meta[name="twitter:title"]','content',title);
   baakSetMeta('meta[name="twitter:description"]','content',description);
+  baakSetMeta('meta[name="twitter:image"]','content',socialImage);
 
   const routePath='/'+path.map(part=>encodeURIComponent(part)).join('/');
   const canonical=siteUrl+(path.length?routePath:'/');
@@ -1857,6 +1869,15 @@ function baakUpdateSeo(path,db) {
   canonicalNode.href=canonical;
   baakSetMeta('meta[property="og:url"]','content',canonical);
 
+  const breadcrumbNames={home:'Home',about:'About BAAK GROUP',businesses:'Our Businesses',investors:'Investor Relations',careers:'Careers',media:'Media & News',contact:'Contact'};
+  const breadcrumbItems=[{'@type':'ListItem','position':1,'name':'Home','item':siteUrl+'/'}];
+  if(company){
+    breadcrumbItems.push({'@type':'ListItem','position':2,'name':'Our Businesses','item':siteUrl+'/businesses'});
+    breadcrumbItems.push({'@type':'ListItem','position':3,'name':company.name,'item':canonical});
+  }else if(path.length){
+    const pageName=breadcrumbNames[page]||page.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    breadcrumbItems.push({'@type':'ListItem','position':2,'name':pageName,'item':canonical});
+  }
   const graph=[
     {
       '@type':'Organization',
@@ -1888,7 +1909,14 @@ function baakUpdateSeo(path,db) {
       'description':description,
       'isPartOf':{'@id':websiteId},
       'about':{'@id':organizationId},
+      'primaryImageOfPage':{'@type':'ImageObject','url':socialImage},
+      'breadcrumb':{'@id':canonical+'#breadcrumb'},
       'inLanguage':'en-TZ'
+    },
+    {
+      '@type':'BreadcrumbList',
+      '@id':canonical+'#breadcrumb',
+      'itemListElement':breadcrumbItems
     }
   ];
 
@@ -1899,6 +1927,7 @@ function baakUpdateSeo(path,db) {
       'name':company.name,
       'description':description,
       'url':canonical,
+      'industry':company.industry||baakCompanyCategory(company),
       'parentOrganization':{'@id':organizationId},
       ...(company.image?{'image':company.image}:{})
     });
