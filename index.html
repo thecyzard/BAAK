@@ -312,9 +312,6 @@ input,textarea,select{max-width:100%;min-width:0}
 .modal-overlay{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:max(20px,env(safe-area-inset-bottom))}
 .modal-content{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-bottom:24px}
 #app,.site-footer,.subsidiary-footer{min-width:0}
-/* Keep the document itself as the scrolling surface on every route. */
-html{min-height:100%;overflow-y:auto;overflow-x:hidden}
-body{min-height:100%;overflow-x:hidden;overflow-y:auto}
 @media(max-width:680px){
   html{scroll-padding-top:calc(74px + env(safe-area-inset-top))}
   .section{padding-left:max(5vw,18px);padding-right:max(5vw,18px)}
@@ -3791,14 +3788,16 @@ window.addEventListener('DOMContentLoaded',()=>{
     return;
   }
   const body=document.body;
-  const previousBodyOverflow=body.style.overflow;
+  const previousBodyOverflow=body.style.getPropertyValue('overflow');
   let scrollLockReleased=false;
   const releaseScrollLock=()=>{
     if(scrollLockReleased)return;
     scrollLockReleased=true;
-    body.style.overflow=previousBodyOverflow;
+    if(previousBodyOverflow)body.style.setProperty('overflow',previousBodyOverflow);
+    else body.style.removeProperty('overflow');
   };
-  body.style.overflow='hidden';
+  /* Lock only while the splash is visible; restore the body's exact prior state after it leaves. */
+  body.style.setProperty('overflow','hidden');
   let minimumTimeElapsed=false;
   let appReady=root.classList.contains('baak-app-ready');
   let dismissed=false;
@@ -3808,27 +3807,36 @@ window.addEventListener('DOMContentLoaded',()=>{
     splash.classList.add('is-leaving');
     window.setTimeout(()=>{
       splash.remove();
+      /* Always release the temporary lock once the splash has been removed. */
       releaseScrollLock();
-      /* Reveal statistics only after the app is rendered and the logo has faded. */
       root.classList.remove('baak-intro-active');
-      const stats=document.querySelector('#app .stats');
-      if(stats){
-        stats.classList.remove('stats-motion-ready');
-        stats.dataset.motionInitialized='0';
-        stats.querySelectorAll('.stat').forEach(item=>item.style.removeProperty('--stat-delay'));
-        requestAnimationFrame(()=>baakInitStatsMotion(document.getElementById('app')));
-      }
+      /* Statistics reveal must never be able to interrupt scroll restoration. */
+      try{
+        const stats=document.querySelector('#app .stats');
+        if(stats){
+          stats.classList.remove('stats-motion-ready');
+          stats.dataset.motionInitialized='0';
+          stats.querySelectorAll('.stat').forEach(item=>item.style.removeProperty('--stat-delay'));
+          requestAnimationFrame(()=>baakInitStatsMotion(document.getElementById('app')));
+        }
+      }catch(error){console.warn('[BAAK] Statistics intro animation could not be initialized:',error);}
     },520);
   };
   window.addEventListener('baak:app-ready',()=>{appReady=true;dismiss();},{once:true});
   window.setTimeout(()=>{minimumTimeElapsed=true;dismiss();},1800);
   /* Safety release: a failed render/event must never leave the page scroll-locked. */
   window.setTimeout(()=>{
-    if(dismissed)return;
-    console.warn('[BAAK] Intro safety release: restoring page scrolling.');
-    minimumTimeElapsed=true;appReady=true;dismiss();
-    /* Last-resort release if the intro transition itself is interrupted. */
-    window.setTimeout(()=>{if(!splash.isConnected)releaseScrollLock();},700);
+    if(!dismissed){
+      console.warn('[BAAK] Intro safety release: restoring page scrolling.');
+      minimumTimeElapsed=true;
+      appReady=true;
+      dismiss();
+    }
+    /* Final guard: if splash dismissal was interrupted, remove it and unlock the page. */
+    window.setTimeout(()=>{
+      if(splash.isConnected){splash.remove();root.classList.remove('baak-intro-active');}
+      releaseScrollLock();
+    },700);
   },6000);
   if(appReady)dismiss();
 })();
