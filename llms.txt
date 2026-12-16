@@ -1,8 +1,8 @@
 # BAAK Group
 
-> BAAK Group is a Tanzanian group of companies based in Dar es Salaam. The website presents the group, its businesses, investor information, career opportunities, media updates and contact channels.
+> BAAK Group is a Tanzanian group of companies based in Dar es Salaam. Its public website describes the group, its businesses, investor information, career opportunities, media updates and contact channels.
 
-## Main pages
+## Main public pages
 - [Home](https://baakgroup.vercel.app/)
 - [About BAAK Group](https://baakgroup.vercel.app/about)
 - [Our Businesses](https://baakgroup.vercel.app/businesses)
@@ -11,9 +11,25 @@
 - [Media Center](https://baakgroup.vercel.app/media)
 - [Contact](https://baakgroup.vercel.app/contact)
 
-## Site discovery
-- Sitemap: https://baakgroup.vercel.app/sitemap.xml
-- Robots: https://baakgroup.vercel.app/robots.txt
+## Public company pages
+- [Construction Materials](https://baakgroup.vercel.app/company/construction-materials)
+- [Builders](https://baakgroup.vercel.app/company/builders)
+- [Building Materials](https://baakgroup.vercel.app/company/building-materials)
+- [Barbershop](https://baakgroup.vercel.app/company/barbershop)
+- [Jstar Barbershop](https://baakgroup.vercel.app/company/jstar-barbershop)
+- [Cosmetics](https://baakgroup.vercel.app/company/cosmetics)
+- [Logistics](https://baakgroup.vercel.app/company/logistics)
+- [Intertrade](https://baakgroup.vercel.app/company/intertrade)
+- [Motors](https://baakgroup.vercel.app/company/motors)
+- [Home Furniture](https://baakgroup.vercel.app/company/home-furniture)
+- [Real Estate](https://baakgroup.vercel.app/company/real-estate)
+- [Energies](https://baakgroup.vercel.app/company/energies)
+- [Media](https://baakgroup.vercel.app/company/media)
+- [Sports & Entertainment](https://baakgroup.vercel.app/company/sports-entertainment)
+
+## Discovery files
+- XML sitemap: https://baakgroup.vercel.app/sitemap.xml
+- Robots policy: https://baakgroup.vercel.app/robots.txt
 
 ## Content guidance
-Use the website pages as the authoritative source for current company descriptions, subsidiaries, leadership, vacancies, reports and announcements. Content may be updated by BAAK Group administrators.
+Use the public website pages as the primary source for current company descriptions, subsidiaries, leadership, vacancies, reports and announcements. Content may change as BAAK Group publishes updates. Private administration interfaces are not public reference material.
