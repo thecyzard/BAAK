@@ -1035,13 +1035,13 @@ async function baakEnsureSupabaseSdk(){
   if(window.supabase&&typeof window.supabase.createClient==='function')return true;
   if(baakSupabaseSdkPromise)return baakSupabaseSdkPromise;
   baakSupabaseSdkPromise=(async()=>{
-    // Load the explicit UMD bundle rather than relying on CDN package-root
-    // redirects, which may return a module format that cannot create window.supabase.
-    const sources=[
+    // Load the explicit browser UMD bundle and verify its global export before
+    // allowing Supabase initialization to continue.
+    const umdSources=[
       'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
       'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
     ];
-    for(const src of sources){
+    for(const src of umdSources){
       if(window.supabase&&typeof window.supabase.createClient==='function')return true;
       const loaded=await new Promise(resolve=>{
         const script=document.createElement('script');
@@ -1049,27 +1049,21 @@ async function baakEnsureSupabaseSdk(){
         const finish=ok=>{
           if(settled)return;
           settled=true;
-          clearTimeout(timer);
           script.onload=null;
           script.onerror=null;
           if(!ok&&script.parentNode)script.parentNode.removeChild(script);
           resolve(ok);
         };
-        // Give slower connections time, but do not leave a failed script hanging.
-        const timer=setTimeout(()=>{
-          console.warn('[BAAK] Supabase CDN timed out:',src);
-          finish(false);
-        },18000);
         script.src=src;
         script.async=true;
         script.crossOrigin='anonymous';
         script.onload=()=>{
           const ok=!!(window.supabase&&typeof window.supabase.createClient==='function');
-          if(!ok)console.warn('[BAAK] Supabase CDN loaded without exposing createClient:',src);
+          if(!ok)console.warn('[BAAK] Supabase UMD file loaded but createClient was not exposed:',src);
           finish(ok);
         };
         script.onerror=()=>{
-          console.warn('[BAAK] Supabase CDN request failed:',src);
+          console.warn('[BAAK] Supabase UMD CDN request failed:',src);
           finish(false);
         };
         document.head.appendChild(script);
@@ -1077,8 +1071,8 @@ async function baakEnsureSupabaseSdk(){
       if(loaded)return true;
     }
 
-    // ESM fallbacks cover environments where script CDNs are filtered but
-    // module imports are permitted. Each import is awaited before declaring failure.
+    // Module imports are a separate fallback path; await each complete import
+    // before reporting failure so a slow CDN cannot race the error notification.
     const moduleSources=[
       'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm',
       'https://esm.sh/@supabase/supabase-js@2'
@@ -1090,9 +1084,9 @@ async function baakEnsureSupabaseSdk(){
           window.supabase=mod;
           return true;
         }
-        console.warn('[BAAK] Supabase ESM module loaded without exposing createClient:',src);
+        console.warn('[BAAK] Supabase ESM module did not expose createClient:',src);
       }catch(error){
-        console.warn('[BAAK] Supabase ESM fallback could not load:',src,error);
+        console.warn('[BAAK] Supabase ESM fallback failed:',src,error);
       }
     }
     return !!(window.supabase&&typeof window.supabase.createClient==='function');
@@ -1103,15 +1097,15 @@ async function baakEnsureSupabaseSdk(){
 }
 function baakClearSupabaseSdkErrorToast(){
   const toast=document.getElementById('toast');
-  if(toast&&toast.textContent.trim()==='Supabase client library could not load. Check CDN access or browser content blockers.'){
+  if(toast&&/Supabase client library could not load|Supabase SDK is temporarily unavailable/.test(toast.textContent.trim())){
     toast.classList.remove('show');
     if(baakToastTimer){clearTimeout(baakToastTimer);baakToastTimer=null;}
   }
 }
 function baakInitSupabase(){
-  // Coalesce startup calls so the SDK, auth session and realtime channels are
-  // initialized only once, even if more than one startup hook fires.
-  if(baakCloudReady&&baakSupabase)return Promise.resolve(true);
+  // A single startup promise prevents duplicate loaders and competing status
+  // messages if more than one browser lifecycle event requests initialization.
+  if(baakSupabaseInitSucceeded&&baakCloudReady&&baakSupabase)return Promise.resolve(true);
   if(baakSupabaseInitPromise)return baakSupabaseInitPromise;
   baakSupabaseInitPromise=baakInitSupabaseOnce().finally(()=>{baakSupabaseInitPromise=null;});
   return baakSupabaseInitPromise;
@@ -1183,7 +1177,7 @@ async function baakInitSupabaseOnce(){
     baakCloudReady=false;
     console.error('[BAAK] Supabase initialization failed:',error);
     const code=error?.code||'';
-    if(code==='BAAK_SUPABASE_SDK_LOAD_FAILED'&&!baakSupabaseInitSucceeded&&!baakCloudReady){
+    if(code==='BAAK_SUPABASE_SDK_LOAD_FAILED'){
       showToast(navigator.onLine===false?'You are offline. The website is showing its saved content.':'Supabase client library could not load. Check CDN access or browser content blockers.');
     }else if(code==='BAAK_SUPABASE_DATA_LOAD_FAILED'){
       showToast('Supabase is reachable, but website data could not be loaded. Check database access and permissions.');
@@ -3739,6 +3733,12 @@ window.addEventListener('DOMContentLoaded',()=>{
     console.error('[BAAK] Unexpected Supabase startup error:',error);
     baakCloudReady=false;
     showToast('Cloud startup encountered an unexpected error. Saved website content remains available.');
+  });
+  window.addEventListener('online',()=>{
+    if(baakCloudReady||baakSupabaseInitSucceeded)return;
+    baakInitSupabase().then(initialized=>{
+      if(initialized===true&&baakCloudReady&&window.BAAK_REMOTE_DATA)baakRenderRemoteUpdate();
+    }).catch(error=>console.error('[BAAK] Supabase reconnect initialization failed:',error));
   });
 });
 
